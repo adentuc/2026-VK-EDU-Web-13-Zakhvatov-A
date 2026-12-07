@@ -19,3 +19,5 @@ tasks.txt
 
 .env.local
 .env.docker
+
+/uploads/

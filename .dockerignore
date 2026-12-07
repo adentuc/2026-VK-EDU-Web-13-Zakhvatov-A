@@ -10,3 +10,5 @@ static
 
 .env.local
 .env.docker
+
+uploads
