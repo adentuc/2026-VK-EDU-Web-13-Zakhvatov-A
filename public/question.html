@@ -1,15 +1,27 @@
-{% extends 'base.html' %}{% load static %}{% block title %}{{ question.title }}
-{% endblock %}{% block content %}
-
-<h1>{{ question.title }}</h1>{% include 'includes/question_card.html' %}<h2 class="mt-4 mb-4">Ответы <span class="text-secondary">{{ page_obj.paginator.count }}</span>
-</h2>{% for answer in page_obj %}<article class="question-card" id="answer-{{ answer.pk }}">{% include 'includes/vote.html' with item=answer kind='answer' %}<div class="question-body">
-<p class="excerpt">{{ answer.text }}</p>
-<div class="meta">
-{% include 'includes/avatar.html' with person=answer.author %}{{ answer.author.username }} · {{ answer.created|date:'d.m.Y H:i' }}</div>
-<label class="accepted mt-3">
-<input type="checkbox" data-correct data-url="{% url 'questions:correct_answer' %}" data-question="{{ question.pk }}" data-answer="{{ answer.pk }}" {% if answer.correct %}checked{% endif %} {% if user.pk != question.author_id %}disabled title="Только автор вопроса может выбрать ответ"{% endif %}> Правильный ответ</label>
-</div>
-</article>{% empty %}<p>Пока нет ни одного ответа к этому вопросу.</p>{% endfor %}{% include 'includes/pagination.html' %}<section class="answer-form">
-<h2>Ваш ответ</h2>
-{% if user.is_authenticated %}{% include 'includes/form.html' %}{% else %}<p>Войдите, чтобы добавить ответ.</p>{% endif %}</section>
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ question.title }}{% endblock %}
+{% block content %}
+<h1>{{ question.title }}</h1>
+{% include 'includes/question_card.html' %}
+<section id="answers" data-page="{{ page_obj.number }}" data-channel="question:{{ question.pk }}"
+    data-endpoint="{{ centrifugo_url }}" data-token-url="{% url 'questions:realtime_token' %}"
+    data-answer-url="{% url 'questions:live_answer' question.pk 0 %}">
+    <h2 class="mt-4 mb-4">Ответы <span id="answer-count" class="text-secondary">{{ page_obj.paginator.count }}</span></h2>
+    <div id="new-answers" aria-live="polite"></div>
+    <div id="answer-list">{% include 'includes/answer_list.html' %}</div>
+    <div id="answer-pagination">{% include 'includes/pagination.html' %}</div>
+</section>
+<section class="answer-form">
+    <h2>Ваш ответ</h2>
+    {% if user.is_authenticated %}
+        {% include 'includes/form.html' %}
+    {% else %}
+        <p>Войдите, чтобы добавить ответ.</p>
+    {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/vendor/centrifuge.js' %}"></script>
+<script src="{% static 'js/answers.js' %}"></script>
 {% endblock %}

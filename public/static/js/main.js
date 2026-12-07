@@ -14,34 +14,35 @@ async function sendForm(url, data) {
     return result;
 }
 
-document.querySelectorAll('[data-vote]').forEach(widget => {
+document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-vote] button');
+    if (!button || button.disabled) return;
+    const widget = button.closest('[data-vote]');
     const buttons = widget.querySelectorAll('button');
-    buttons.forEach(button => button.addEventListener('click', async () => {
-        buttons.forEach(item => item.disabled = true);
-        try {
-            const result = await sendForm(widget.dataset.url, {value: button.dataset.value});
-            widget.querySelector('output').value = result.rating;
-            buttons.forEach(item => item.setAttribute('aria-pressed', String(Number(item.dataset.value) === result.selected)));
-        } catch (error) {
-            alert(error.message);
-        } finally {
-            buttons.forEach(item => item.disabled = false);
-        }
-    }));
+    buttons.forEach(item => item.disabled = true);
+    try {
+        const result = await sendForm(widget.dataset.url, {value: button.dataset.value});
+        widget.querySelector('output').value = result.rating;
+        buttons.forEach(item => item.setAttribute('aria-pressed', String(Number(item.dataset.value) === result.selected)));
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        buttons.forEach(item => item.disabled = false);
+    }
 });
 
-document.querySelectorAll('[data-correct]').forEach(box => {
-    box.addEventListener('change', async () => {
-        const previous = !box.checked;
-        box.disabled = true;
-        try {
-            const result = await sendForm(box.dataset.url, {question: box.dataset.question, answer: box.dataset.answer, correct: box.checked ? '1' : '0'});
-            document.querySelectorAll('[data-correct]').forEach(item => item.checked = Number(item.dataset.answer) === result.answer_id);
-        } catch (error) {
-            box.checked = previous;
-            alert(error.message);
-        } finally {
-            box.disabled = false;
-        }
-    });
+document.addEventListener('change', async event => {
+    const box = event.target.closest('[data-correct]');
+    if (!box || box.disabled) return;
+    const previous = !box.checked;
+    box.disabled = true;
+    try {
+        const result = await sendForm(box.dataset.url, {question: box.dataset.question, answer: box.dataset.answer, correct: box.checked ? '1' : '0'});
+        document.querySelectorAll('[data-correct]').forEach(item => item.checked = Number(item.dataset.answer) === result.answer_id);
+    } catch (error) {
+        box.checked = previous;
+        alert(error.message);
+    } finally {
+        box.disabled = false;
+    }
 });

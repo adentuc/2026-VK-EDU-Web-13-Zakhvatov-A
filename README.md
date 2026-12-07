@@ -1,25 +1,30 @@
-# AskSpace — ДЗ4
+# AskSpace — ДЗ5
 
-Python 3.12+, PostgreSQL 15+. Из корня проекта:
+## Запуск через Docker
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env.local
-# Указать параметры своей PostgreSQL в .env.local
-python manage.py migrate
-python manage.py fill_db 20
-python manage.py createsuperuser
-python manage.py runserver
+cp .env.example .env.docker
+# Задать POSTGRES_PASSWORD, DJANGO_SECRET_KEY и два ключа Centrifugo в .env.docker
+# Для WebSocket ключ должен иметь не менее 32 символов
+docker compose up --build
 ```
 
-Docker: скопировать `.env.example` в `.env.docker`, задать пароль БД и ключ Django, выполнить `docker compose up --build`.
+Сайт — http://localhost:8000, письма — http://localhost:1080 (MailDev). Для наполнения базы: `docker compose exec web python manage.py fill_db 20`.
 
-Страницы: `/`, `/hot/`, `/tag/<название>/`, `/question/<id>/`, `/ask/`, `/login/`, `/signup/`, `/profile/`, `/logout/` (POST), `/admin/`.
+Для локального запуска создать `.env.local` на основе `.env.example`. Нужны PostgreSQL с UTF-8-локалью (`en_US.UTF-8` или `ru_RU.UTF-8`), Redis, SMTP и Centrifugo (запускать с `centrifugo.json` и ключами из окружения). Запустить Django и процессы Celery в отдельных терминалах:
 
-`fill_db ratio` (ratio ≥ 2) добавляет ratio пользователей и тегов, ratio*10 вопросов, ratio*100 ответов, ratio*200 оценок. Для объёмов строго больше минимумов из задания нужен ratio=10001. Данные создаются пакетами, команда добавляет новый набор и не удаляет старые записи.
+```sh
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+celery -A application worker --loglevel=INFO
+celery -A application beat --loglevel=INFO
+```
 
-Проверка: `python manage.py test`. Debug toolbar включена только при DEBUG=1. В ДЗ4 работают формы, авторизация, загрузка аватаров, AJAX-голосование и выбор правильного ответа.
+Сервисы Redis используют разные номера баз для кеша, брокера и RedBeat. Боковая колонка обновляется каждые пять минут. При промахе кеша сайт читает данные из PostgreSQL и сохраняет их в Redis.
 
-При локальном запуске с `DJANGO_DEBUG=1` Django отдаёт аватары из `MEDIA_ROOT`. Для nginx подключить `nginx/media.conf` внутри блока `server`. Путь в `alias` должен указывать на тот же каталог `media`; `/app/media/` соответствует пути в Docker.
+После сохранения ответа worker уведомляет автора вопроса по почте и публикует событие в Centrifugo. Для проверки открыть один вопрос в двух окнах, отправить ответ из одного и посмотреть обновление во втором. На первой странице новый ответ виден сразу. На остальных появляется уведомление.
+
+Поиск по заголовку и тексту использует полнотекстовый индекс GIN в PostgreSQL. Подсказки запрашиваются через 300 мс после паузы ввода.
+
+Тесты: `python manage.py test`. Для них нужен PostgreSQL с правом создания тестовой базы.

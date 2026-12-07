@@ -1,9 +1,17 @@
+import re
+
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Count, Q, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.urls import reverse
+
+
+def question_search_vector():
+    return SearchVector('title', 'text', config='simple')
 
 
 class QuestionQuerySet(models.QuerySet):
@@ -26,7 +34,15 @@ class QuestionQuerySet(models.QuerySet):
         return self.filter(tags__name=tag).best()
 
     def search(self, term):
-        return self.filter(Q(title__icontains=term) | Q(text__icontains=term)) if term else self
+        words = re.findall(r'[^\W_]+', term)
+        if not words:
+            return self.none() if term else self
+        # Из пользовательского ввода берём только буквы и цифры, операторы добавляем сами.
+        tokens = ' & '.join([*words[:-1], words[-1] + ':*'])
+        query = SearchQuery(tokens, search_type='raw', config='simple')
+        vector = question_search_vector()
+        return (self.alias(search_vector=vector).filter(search_vector=query)
+                .alias(relevance=SearchRank(vector, query)).order_by('-relevance', '-created', '-pk'))
 
 
 validate_tag_name = RegexValidator(
@@ -58,7 +74,7 @@ class Question(models.Model):
     class Meta:
         verbose_name = 'вопрос'
         verbose_name_plural = 'вопросы'
-        indexes = [models.Index(fields=['-rating', '-created'])]
+        indexes = [models.Index(fields=['-rating', '-created']), GinIndex(question_search_vector(), name='question_search_gin')]
 
     def __str__(self):
         return self.title
