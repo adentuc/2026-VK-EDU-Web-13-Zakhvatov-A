@@ -101,4 +101,4 @@ class AccountTests(TestCase):
             name = self.user.profile.avatar.name
             self.assertNotIn('picture', name)
             self.assertTrue((Path(directory) / name).exists())
-            self.assertContains(self.client.get('/'), '/media/' + name)
+            self.assertContains(self.client.get('/'), '/uploads/' + name)

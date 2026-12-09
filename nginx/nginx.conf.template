@@ -1,0 +1,48 @@
+worker_processes 1;
+pid /tmp/askspace-nginx.pid;
+error_log stderr;
+events { worker_connections 1024; }
+http {
+    access_log off;
+    types {
+        text/html html; text/css css; application/javascript js mjs;
+        application/json json map; image/jpeg jpeg jpg; image/png png;
+        image/svg+xml svg; image/webp webp; image/gif gif; image/x-icon ico;
+        font/woff woff; font/woff2 woff2; text/plain txt;
+    }
+    default_type application/octet-stream;
+    gzip on;
+    gzip_min_length 256;
+    gzip_vary on;
+    gzip_types text/css text/plain application/javascript application/json image/svg+xml;
+    proxy_cache_path /tmp/askspace-proxy-cache levels=1:2 keys_zone=benchmark:5m max_size=32m inactive=20m;
+    upstream django { server ${DJANGO_UPSTREAM}; }
+    upstream demo { server ${DEMO_UPSTREAM}; }
+    upstream realtime { server ${CENTRIFUGO_UPSTREAM}; }
+    server {
+        listen ${NGINX_PORT};
+        client_max_body_size 6m;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        location ^~ /uploads/ { alias uploads/; expires 7d; add_header X-Content-Type-Options nosniff; }
+        location ^~ /static/ { root .; expires 7d; }
+        location ~* \.(html|css|js|mjs|map|jpg|jpeg|png|gif|svg|webp|ico|woff|woff2|txt)$ {
+            root static; expires 7d;
+        }
+        location = /connection/websocket {
+            proxy_pass http://realtime;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 90s;
+        }
+        location = /benchmark/ { proxy_pass http://demo; }
+        location = /benchmark-cached/ {
+            proxy_pass http://demo/benchmark/;
+            proxy_cache benchmark;
+            proxy_cache_valid 200 10m;
+            add_header X-Cache $upstream_cache_status always;
+        }
+        location / { proxy_pass http://django; }
+    }
+}

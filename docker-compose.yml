@@ -8,7 +8,7 @@ x-django: &django
     EMAIL_HOST: smtp
   volumes:
     - .:/app
-    - media:/app/media
+    - media:/app/uploads
 
 services:
   db:
@@ -33,9 +33,11 @@ services:
       retries: 10
   web:
     <<: *django
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
-    ports:
-      - "127.0.0.1:8000:8000"
+    command: sh -c "python manage.py migrate && python manage.py collectstatic --noinput && exec gunicorn -c gunicorn.conf.py --bind 0.0.0.0:8000"
+    volumes:
+      - .:/app
+      - media:/app/uploads
+      - collected_static:/app/static
     depends_on:
       db:
         condition: service_healthy
@@ -68,8 +70,42 @@ services:
     env_file: .env.docker
     volumes:
       - ./centrifugo.json:/centrifugo/config.json:ro
+  demo:
+    build: .
+    command: gunicorn -c gunicorn.conf.py --bind 0.0.0.0:8081 wsgi_demo:application
+    volumes:
+      - collected_static:/app/static:ro
     ports:
-      - "127.0.0.1:8001:8000"
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      web:
+        condition: service_healthy
+  nginx:
+    image: nginx:1.28-alpine
+    environment:
+      DJANGO_UPSTREAM: web:8000
+      DEMO_UPSTREAM: demo:8081
+      CENTRIFUGO_UPSTREAM: centrifugo:8000
+      NGINX_PORT: "80"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        envsubst '$${DJANGO_UPSTREAM} $${DEMO_UPSTREAM} $${CENTRIFUGO_UPSTREAM} $${NGINX_PORT}' < /app/nginx/nginx.conf.template > /tmp/askspace-nginx.conf
+        exec nginx -p /app/ -c /tmp/askspace-nginx.conf -g 'daemon off;'
+    volumes:
+      - ./nginx:/app/nginx:ro
+      - collected_static:/app/static:ro
+      - media:/app/uploads:ro
+    ports:
+      - "127.0.0.1:80:80"
+    depends_on:
+      web:
+        condition: service_healthy
+      demo:
+        condition: service_started
+      centrifugo:
+        condition: service_started
   smtp:
     image: maildev/maildev:2.2.1
     ports:
@@ -78,4 +114,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  collected_static:
   media:
