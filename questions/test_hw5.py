@@ -41,6 +41,12 @@ class Homework5Tests(TestCase):
             cursor.execute('SET LOCAL enable_seqscan = off')
         self.assertIn('question_search_gin', Question.objects.search('postgresql').explain())
 
+    def test_search_matches_russian_word_forms(self):
+        question = Question.objects.create(author=self.author, title='Как попросить прощение?', text='Вопрос')
+        results = self.client.get(reverse('questions:suggestions'), {'q': 'прощения'}).json()['results']
+        self.assertEqual(len(results), 1)
+        self.assertContains(self.client.get('/', {'q': 'прощения'}), question.title)
+
     def test_sidebar_periods_order_cache_and_refresh(self):
         now = timezone.now()
         recent_tag = Tag.objects.create(name='postgresql')
@@ -75,6 +81,12 @@ class Homework5Tests(TestCase):
         email_question_author(answer.pk)
         self.assertEqual(mail.outbox[0].to, [self.author.email])
         self.assertIn('http://localhost:8000' + answer.get_absolute_url(), mail.outbox[0].body)
+
+    def test_email_is_skipped_for_own_answer(self):
+        answer = Answer.objects.create(author=self.author, question=self.question, text='Дополнение')
+        with patch('questions.tasks.send_mail') as send_mail:
+            email_question_author(answer.pk)
+        send_mail.assert_not_called()
 
     def test_realtime_token_and_first_answer_fragment(self):
         payload = self.client.get(reverse('questions:realtime_token')).json()

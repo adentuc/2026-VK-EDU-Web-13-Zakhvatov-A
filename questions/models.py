@@ -10,8 +10,11 @@ from django.db.models.functions import Coalesce
 from django.urls import reverse
 
 
+SEARCH_CONFIG = 'russian'
+
+
 def question_search_vector():
-    return SearchVector('title', 'text', config='simple')
+    return SearchVector('title', 'text', config=SEARCH_CONFIG)
 
 
 class QuestionQuerySet(models.QuerySet):
@@ -39,7 +42,7 @@ class QuestionQuerySet(models.QuerySet):
             return self.none() if term else self
         # Из пользовательского ввода берём только буквы и цифры, операторы добавляем сами.
         tokens = ' & '.join([*words[:-1], words[-1] + ':*'])
-        query = SearchQuery(tokens, search_type='raw', config='simple')
+        query = SearchQuery(tokens, search_type='raw', config=SEARCH_CONFIG)
         vector = question_search_vector()
         return (self.alias(search_vector=vector).filter(search_vector=query)
                 .alias(relevance=SearchRank(vector, query)).order_by('-relevance', '-created', '-pk'))

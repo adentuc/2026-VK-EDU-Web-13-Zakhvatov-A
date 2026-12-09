@@ -31,7 +31,7 @@ def publish_answer(question_id, answer_id):
 @shared_task(ignore_result=True, autoretry_for=(SMTPException, OSError), retry_backoff=True, max_retries=3)
 def email_question_author(answer_id):
     answer = Answer.objects.select_related('question__author').filter(pk=answer_id).first()
-    if answer is None or not answer.question.author.email:
+    if answer is None or answer.author_id == answer.question.author_id or not answer.question.author.email:
         return
     url = settings.SITE_URL + answer.get_absolute_url()
     send_mail('Новый ответ на ваш вопрос', f'На вопрос «{answer.question.title}» добавили ответ.\n\n{url}',
