@@ -1,16 +1,24 @@
 from functools import wraps
+import time
+
+import jwt
+from django.conf import settings
+from django.db import transaction
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
+from django.template.loader import render_to_string
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.csrf import csrf_failure as default_csrf_failure
 from django.views.decorators.http import require_GET, require_http_methods
 from .models import Question, Answer, Tag
 from .forms import AskForm, AnswerForm, VoteForm, CorrectAnswerForm
 from .services import vote
 from .pagination import paginate
+from .tasks import queue_answer_notifications
 
 
 def listing(request, template, heading, objects, active_tab):
@@ -41,9 +49,11 @@ def question(request, question_id):
         return redirect_to_login(request.get_full_path(), reverse('core:login'))
     form = AnswerForm(request.POST if request.method == 'POST' else None)
     if request.method == 'POST' and form.is_valid():
-        return redirect(form.save(request.user, item).get_absolute_url())
+        answer = form.save(request.user, item)
+        transaction.on_commit(lambda: queue_answer_notifications(item.pk, answer.pk))
+        return redirect(answer.get_absolute_url())
     page = paginate(item.answers.with_votes(request.user), request, 30)
-    return render(request, 'question.html', {'question': item, 'page_obj': page, 'form': form, 'submit_label': 'Опубликовать ответ'})
+    return render(request, 'question.html', {'question': item, 'page_obj': page, 'form': form, 'submit_label': 'Опубликовать ответ', 'centrifugo_url': settings.CENTRIFUGO_WS_URL})
 
 
 @login_required
@@ -117,3 +127,38 @@ def correct_answer(request):
     except (Question.DoesNotExist, Answer.DoesNotExist):
         return ajax_error('Вопрос или ответ не найден.', 404, 'not_found')
     return JsonResponse({'status': 'ok', 'answer_id': answer_id})
+
+
+@require_GET
+def suggestions(request):
+    term = request.GET.get('q', '').strip()[:200]
+    matches = Question.objects.search(term) if len(term) >= 2 else Question.objects.none()
+    return JsonResponse({'results': [
+        {'title': item.title, 'url': item.get_absolute_url()}
+        for item in matches.only('id', 'title')[:8]
+    ]})
+
+
+@never_cache
+@require_GET
+def realtime_token(request):
+    secret = settings.CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY
+    if not secret:
+        return JsonResponse({'error': 'Обновления в реальном времени не настроены.'}, status=503)
+    subject = str(request.user.pk) if request.user.is_authenticated else ''
+    return JsonResponse({'token': jwt.encode({'sub': subject, 'exp': int(time.time()) + 900}, secret, algorithm='HS256')})
+
+
+@never_cache
+@require_GET
+def live_answer(request, question_id, answer_id):
+    answers = Answer.objects.filter(question_id=question_id).with_votes(request.user)
+    answer = get_object_or_404(answers, pk=answer_id)
+    page = paginate(answers, request, 30)
+    context = {'question': answer.question, 'page_obj': page, 'user': request.user, 'request': request}
+    return JsonResponse({
+        'answers': render_to_string('includes/answer_list.html', context),
+        'extra': render_to_string('includes/answer.html', {**context, 'answer': answer}),
+        'pagination': render_to_string('includes/pagination.html', context),
+        'count': page.paginator.count,
+    })

@@ -1,8 +1,16 @@
 <section class="side-block">
-<h2>Популярные теги</h2>
-<p class="text-secondary">Пока нет данных.</p>
+    <h2>Популярные теги</h2>
+    {% for tag in popular_tags %}
+        <a class="tag" href="{% url 'questions:tag' tag.name %}">{{ tag.name }}</a>
+    {% empty %}
+        <p class="text-secondary">Пока нет данных.</p>
+    {% endfor %}
 </section>
 <section class="side-block">
-<h2>Лучшие участники</h2>
-<p class="text-secondary">Пока нет данных.</p>
+    <h2>Лучшие участники</h2>
+    {% for member in best_members %}
+        <div class="member">{{ member.author__username }} <small>{{ member.rating }}</small></div>
+    {% empty %}
+        <p class="text-secondary">Пока нет данных.</p>
+    {% endfor %}
 </section>

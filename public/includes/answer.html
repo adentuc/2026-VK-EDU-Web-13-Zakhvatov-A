@@ -1,0 +1,9 @@
+{% load static %}
+<article class="question-card" id="answer-{{ answer.pk }}">{% include 'includes/vote.html' with item=answer kind='answer' %}<div class="question-body">
+<p class="excerpt">{{ answer.text }}</p>
+<div class="meta">
+{% include 'includes/avatar.html' with person=answer.author %}{{ answer.author.username }} · {{ answer.created|date:'d.m.Y H:i' }}</div>
+<label class="accepted mt-3">
+<input type="checkbox" data-correct data-url="{% url 'questions:correct_answer' %}" data-question="{{ question.pk }}" data-answer="{{ answer.pk }}" {% if answer.correct %}checked{% endif %} {% if user.pk != question.author_id %}disabled title="Только автор вопроса может выбрать ответ"{% endif %}> Правильный ответ</label>
+</div>
+</article>
